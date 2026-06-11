@@ -1,74 +1,73 @@
 function initVoiceRecognition() {
     const statusElement = document.getElementById('voice-status');
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-        if (statusElement) {
-            statusElement.textContent = 'Tu navegador no soporta Web Speech API.';
-        }
-        return;
+    
+    // Configurar URL del WebSocket local
+    const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+    const wsUrl = wsScheme + "://" + window.location.host + "/ws/voice/";
+    
+    if (statusElement) {
+        statusElement.textContent = 'Conectando al motor de voz offline...';
     }
 
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'es-ES';
-    recognition.continuous = true;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    const voiceSocket = new WebSocket(wsUrl);
 
-    recognition.onstart = function () {
+    voiceSocket.onopen = function() {
         if (statusElement) {
-            statusElement.textContent = 'Escuchando comandos de voz...';
+            statusElement.textContent = 'Motor Offline Activo (Listo)';
         }
+        console.log("WebSocket conectado con éxito al servidor local offline.");
     };
 
-    recognition.onresult = function (event) {
-        const lastResult = event.results[event.results.length - 1];
-        const transcript = lastResult[0].transcript.toLowerCase().trim();
-        const command = parseCommand(transcript);
-        if (command) {
-            const targetUrl = buildNavigationUrl(command);
-            if (targetUrl) {
-                window.location.href = targetUrl;
+    voiceSocket.onmessage = function(e) {
+        let data;
+        try {
+            data = JSON.parse(e.data);
+        } catch (err) {
+            return;
+        }
+
+        if (!data || !data.comando) return;
+        const transcript = data.comando.toLowerCase().trim();
+        console.log("Comando recibido en el Navegador: ", transcript);
+
+        // Si la pantalla actual intercepta los comandos de voz
+        if (window.customVoiceHandler) {
+            window.customVoiceHandler(transcript);
+        } else {
+            // Lógica de navegación global por defecto
+            const command = parseCommand(transcript);
+            if (command) {
+                const targetUrl = buildNavigationUrl(command);
+                if (targetUrl) {
+                    window.location.href = targetUrl;
+                }
             }
         }
     };
 
-    recognition.onerror = function (event) {
+    voiceSocket.onerror = function(err) {
         if (statusElement) {
-            statusElement.textContent = 'Error en reconocimiento de voz: ' + (event.error || 'desconocido');
+            statusElement.textContent = 'Error en el motor offline.';
         }
+        console.error("Error en WebSocket:", err);
     };
 
-    recognition.onend = function () {
+    voiceSocket.onclose = function() {
         if (statusElement) {
-            statusElement.textContent = 'Reconocimiento detenido. Reiniciando...';
+            statusElement.textContent = 'Motor offline desconectado. Reconectando...';
         }
-        recognition.start();
+        // Intentar reconexión automática en 3 segundos
+        setTimeout(initVoiceRecognition, 3000);
     };
-
-    recognition.start();
 }
 
 function parseCommand(text) {
-    if (!text) {
-        return null;
-    }
-
-    if (text.includes('tango')) {
-        return 'tango';
-    }
-    if (text.includes('joropo')) {
-        return 'joropo';
-    }
-    if (text.includes('volver')) {
-        return 'volver';
-    }
-    if (text.includes('siguiente')) {
-        return 'siguiente';
-    }
-    if (text.includes('home') || text.includes('inicio') || text.includes('finalizar')) {
-        return 'home';
-    }
+    if (!text) return null;
+    if (text.includes('tango')) return 'tango';
+    if (text.includes('joropo')) return 'joropo';
+    if (text.includes('volver')) return 'volver';
+    if (text.includes('siguiente')) return 'siguiente';
+    if (text.includes('home') || text.includes('inicio')) return 'home';
     return null;
 }
 
@@ -80,31 +79,17 @@ function buildNavigationUrl(command) {
     if (command === 'tango' || command === 'joropo') {
         return '/dance/' + command + '/principal/';
     }
-
     if (command === 'home') {
         return '/';
     }
-
     if (command === 'volver') {
-        if (currentStage === 'principal') {
-            return '/';
-        }
-        if (currentStage === 'fotos') {
-            return '/dance/' + currentDance + '/principal/';
-        }
-        if (currentStage === 'video') {
-            return '/dance/' + currentDance + '/fotos/';
-        }
+        if (currentStage === 'principal') return '/';
+        if (currentStage === 'fotos') return '/dance/' + currentDance + '/principal/';
+        if (currentStage === 'video') return '/dance/' + currentDance + '/fotos/';
     }
-
     if (command === 'siguiente') {
-        if (currentStage === 'principal') {
-            return '/dance/' + currentDance + '/fotos/';
-        }
-        if (currentStage === 'fotos') {
-            return '/dance/' + currentDance + '/video/';
-        }
+        if (currentStage === 'principal') return '/dance/' + currentDance + '/fotos/';
+        if (currentStage === 'fotos') return '/dance/' + currentDance + '/video/';
     }
-
     return null;
 }

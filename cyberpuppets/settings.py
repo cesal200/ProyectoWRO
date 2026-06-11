@@ -7,6 +7,9 @@ DEBUG = True
 ALLOWED_HOSTS = []
 
 INSTALLED_APPS = [
+    # Daphne debe ir obligatoriamente ANTES de staticfiles para controlar el servidor ASGI
+    'daphne',
+    'channels',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -44,7 +47,16 @@ TEMPLATES = [
     },
 ]
 
+# Cambiamos WSGI por ASGI para dar soporte nativo a WebSockets de manera local
 WSGI_APPLICATION = 'cyberpuppets.wsgi.application'
+ASGI_APPLICATION = 'cyberpuppets.asgi.application'
+
+# Configuración de la Capa de Canales (Channel Layers) para comunicación interna Offline
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    },
+}
 
 DATABASES = {
     'default': {
@@ -62,7 +74,6 @@ USE_L10N = True
 USE_TZ = True
 
 STATIC_URL = '/static/'
-# El directorio estático de la app se carga automáticamente.
 STATICFILES_DIRS = [BASE_DIR / 'danceapp' / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
